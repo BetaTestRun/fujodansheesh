@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+  <title>Fujodansheesh • Discord Server Hub</title>
+  
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      background: linear-gradient(145deg, #0b1120 0%, #1a1a3a 50%, #2a1a3a 100%);
+      font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, 'Poppins', sans-serif;
+      padding: 16px; position: relative;
+      animation: bgPulse 12s infinite alternate;
+    }
+
+    @keyframes bgPulse {
+      0% { background: linear-gradient(145deg, #0b1120, #1a1a3a, #2a1a3a); }
+      50% { background: linear-gradient(225deg, #0f172f, #23235c, #3a1e4a); }
+      100% { background: linear-gradient(315deg, #121a30, #1f1f66, #4a2066); }
+    }
+
+    /* TOAST NOTIFICATIONS */
+    .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+    .toast { background: rgba(20, 25, 40, 0.95); backdrop-filter: blur(8px); color: white; padding: 14px 24px; border-radius: 12px;
+    border-left: 4px solid #5f6eff; box-shadow: 0 10px 25px rgba(0,0,0,0.5); font-size: 0.9rem; font-weight: 500; opacity: 0; transform: translateY(20px);
+    transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1); }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-left-color: #ff5f6d; }
+    .toast.success { border-left-color: #34A853; }
+
+    /* AUTHENTICATION UI */
+    #mainHub { display: none; } 
+    .login-container {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; text-align: center; z-index: 100; position: relative; color: white;
+    }
+    .login-box {
+      background: rgba(15, 20, 35, 0.8); padding: 2.5rem; border-radius: 30px;
+      border: 2px solid #ffbc6e; box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+      width: 100%; max-width: 400px; backdrop-filter: blur(10px);
+    }
+    .login-box h2 { color: #ffda99; margin-bottom: 5px; }
+    .login-box p { color: #ccc; font-size: 0.9rem; margin-bottom: 20px; }
+    .login-input {
+      width: 100%; padding: 12px; margin-bottom: 15px; border-radius: 12px;
+      border: 1px solid rgba(255,180,80,0.5); background: rgba(0,0,0,0.5); color: white;
+    }
+    .auth-btn {
+      width: 100%; padding: 12px; border-radius: 40px; font-weight: bold; cursor: pointer;
+      border: none; margin-bottom: 10px; transition: transform 0.2s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .auth-btn:active { transform: scale(0.97); }
+    .auth-btn.login { background: linear-gradient(95deg, #ffae5a, #ff784b); color: white; }
+    .auth-btn.signup { background: transparent; border: 2px solid #5f6eff; color: white; }
+    .auth-btn.google { background: white; color: #333; border: 1px solid #ccc; font-weight: 600; margin-top: 10px; }
+    .auth-error { color: #ff5f6d; font-size: 0.85rem; margin-bottom: 10px; min-height: 20px; }
+    .auth-toggle { background: none; border: none; color: #ffbc6e; font-size: 0.9rem; cursor: pointer; text-decoration: underline; margin-top: 15px; }
+    .auth-divider { display: flex; align-items: center; text-align: center; margin: 15px 0; color: #888; font-size: 0.85rem; }
+    .auth-divider::before, .auth-divider::after { content: ''; flex: 1; border-bottom: 1px solid #444; }
+    .auth-divider:not(:empty)::before { margin-right: .5em; }
+    .auth-divider:not(:empty)::after { margin-left: .5em; }
+
+    /* REAL-TIME THREADED COMMENTS & LIKES UI */
+    .item-interactions { padding: 15px; background: rgba(0,0,0,0.25); border-top: 1px solid rgba(255,180,80,0.3); }
+    .interaction-like-btn { background: rgba(255, 95, 109, 0.2);
+    border: 1px solid #ff5f6d; color: #ff5f6d; padding: 6px 12px; border-radius: 20px; cursor: pointer; font-size: 0.85rem; font-weight: bold; margin-bottom: 10px; transition: 0.2s;}
+    .interaction-like-btn.liked { background: #ff5f6d; color: white; }
+    .comment-input-area { display: flex; gap: 8px; margin-bottom: 15px; }
+    .item-comment-input { flex: 1; padding: 8px 12px; border-radius: 15px; border: none; background: rgba(0,0,0,0.6); color: white; font-size: 0.85rem; }
+    .item-comment-btn { background: #5f6eff; color: white; border: none; padding: 8px 15px; border-radius: 15px; cursor: pointer; font-size: 0.85rem; transition: 0.2s;}
+    .item-comment-btn:active { transform: scale(0.95); }
+    
+    .item-comments-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; font-size: 0.85rem; color: #eee; padding-right: 5px;}
+    .mini-comment { background: rgba(255,255,255,0.05); padding: 10px; border-radius: 12px; }
+    .mini-comment strong { color: #ffda99; }
+    .comment-actions { margin-top: 6px; display: flex; gap: 12px; align-items: center; }
+    .comment-action-btn { background: none; border: none; color: #aaa; font-size: 0.75rem; cursor: pointer; font-weight: bold; transition: color 0.2s; }
+    .comment-action-btn:hover { color: #ffae5a; }
+    .comment-action-btn.liked { color: #ff5f6d; }
+    
+    /* Threaded Replies */
+    .reply-input-area { display: none; gap: 6px; margin-top: 10px; margin-bottom: 10px; }
+    .reply-input-area.active { display: flex; }
+    .comment-thread { margin-top: 8px; border-left: 2px solid rgba(255,180,80,0.3); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .thread-reply { background: rgba(0,0,0,0.3); padding: 8px 10px; border-radius: 10px; font-size: 0.8rem; }
+
+    /* Scrollbars */
+    .item-comments-list::-webkit-scrollbar { width: 5px; } 
+    .item-comments-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 5px;}
+
+    /* splash screen */
+    .splash-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #090a0f; display: flex; align-items: center; justify-content: center; z-index: 2000;
+    transition: opacity 0.8s cubic-bezier(0.23, 1, 0.32, 1); opacity: 1; pointer-events: none; }
+    .splash-video { width: 280px; max-width: 70vw; border-radius: 48px; border: 3px solid #ffb347; }
+    .splash-hidden { opacity: 0; visibility: hidden; }
+
+    .server-container { max-width: 1400px; margin: 0 auto; background: rgba(15, 20, 35, 0.6); backdrop-filter: blur(12px); border-radius: 42px; border: 1px solid rgba(255, 200, 100, 0.3); overflow: hidden; box-shadow: 0 25px 45px rgba(0,0,0,0.4); }
+    .server-header { background: rgba(0,0,0,0.55); backdrop-filter: blur(20px); padding: 0.9rem 2rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; border-bottom: 2px solid #ffbc6e; }
+    .menu-icon { background: #2c2f45; border: none; font-size: 1.6rem; padding: 0.4rem 1.2rem; border-radius: 40px; cursor: pointer; color: white; }
+    .server-name { font-size: 1.8rem; font-weight: 800; background: linear-gradient(135deg, #ffb347, #ff6b9d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .avatar-wrapper { cursor: pointer; width: 58px; height: 58px; }
+    .avatar-bg-vid { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; border: 3px solid; animation: movingBorder 2.2s infinite ease; }
+    @keyframes movingBorder { 0% { border-color: #ff5f6d; box-shadow: 0 0 0 0 #ff5f6d88; } 33% { border-color: #5f9eff; box-shadow: 0 0 0 5px #5f9eff66; } 66% { border-color: #c56eff; box-shadow: 0 0 0 5px #c56eff66; } 100% { border-color: #ff5f6d; box-shadow: 0 0 0 0 #ff5f6d88; } }
+
+    .server-body { padding: 1.8rem; }
+    .gif-banner { width: 100%; border-radius: 32px; margin-bottom: 2rem; overflow: hidden; }
+    .gif-banner img { width: 100%; height: 180px; object-fit: cover; }
+
+    /* category cards */
+    .discord-category { background: rgba(25, 30, 45, 0.7); backdrop-filter: blur(4px); border-radius: 28px; margin-bottom: 2rem; padding: 1.2rem 1.5rem; border-left: 8px solid #ffae5a; }
+    .category-title { font-size: 1.8rem; font-weight: bold; color: #ffda99; margin-bottom: 1rem; }
+
+    /* expandable card style */
+    .expandable-card { background: rgba(0,0,0,0.45); border-radius: 28px; margin-bottom: 1rem; overflow: hidden; border: 1px solid rgba(255,180,80,0.3); }
+    .card-preview { padding: 1rem; cursor: pointer; }
+    .media-img { width: 100%; max-width: 100%; border-radius: 24px; object-fit: cover; }
+    .media-title { font-weight: 700; font-size: 1.2rem; color: #f5e7c8; }
+    .caption-text { color: #bfb9aa; font-size: 0.85rem; }
+    .expand-btn { background: #ffae5a33; border: none; padding: 6px 16px; border-radius: 40px; color: #ffda99; cursor: pointer; font-size: 0.8rem; margin-top: 6px; }
+    .extra-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-out; background: rgba(0,0,0,0.5); padding: 0 1rem; }
+    .extra-content.show { max-height: 500px; padding: 1rem; overflow-y: auto;}
+    .direct-link-button { background: #5f6eff; color: white; padding: 6px 16px; border-radius: 40px; text-decoration: none; display: inline-block; font-size: 0.8rem; margin-top: 8px; }
+
+    /* mv grid */
+    .mv-grid { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 10px; }
+    .mv-card { background: #1e1f2e; border-radius: 24px; flex: 1 1 200px; padding: 1rem; text-align: center; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid rgba(255,180,80,0.3); }
+    .mv-card:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,0.3); background: #2a2d45; }
+    .mv-card:active { transform: scale(0.97); }
+    .mv-thumb { width: 100%; height: 120px; background: linear-gradient(135deg, #2a1e3a, #1a1a3a); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 3rem; margin-bottom: 10px; }
+    .mv-card .media-title { font-size: 1rem; margin-top: 8px; color: white;}
+    .mv-card .caption-text { font-size: 0.7rem; }
+
+    /* Video Modal for MVs */
+    .video-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); backdrop-filter: blur(10px); z-index: 2000; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0; transition: 0.2s; }
+    .video-modal.open { visibility: visible; opacity: 1; }
+    .video-modal-content { background: #1a1f2e; border-radius: 32px; max-width: 90%; width: 800px; padding: 1rem; border: 2px solid #ffae5a; max-height: 90vh; overflow-y: auto;}
+    .video-modal-content video { width: 100%; border-radius: 24px; background: #000; }
+    .video-modal-title { color: #ffda99; padding: 0.8rem; text-align: center; font-size: 1.2rem; }
+    .close-video-btn { background: #ff784b; border: none; padding: 8px 20px; border-radius: 40px; color: white; cursor: pointer; margin-top: 12px; width: 100%; }
+
+    /* events */
+    .event-bg-card { background-size: cover; background-position: center; border-radius: 28px; margin-bottom: 1rem; overflow: hidden; }
+    .event-overlay { background: rgba(0,0,0,0.65); backdrop-filter: brightness(0.85); padding: 1rem; border-radius: 28px; }
+    .event-title { font-size: 1.4rem; font-weight: bold; color: #ffda99; }
+    .event-date { color: #ffbc6e; margin: 6px 0; }
+    .event-desc-btn { background: #ffae5a; border: none; padding: 5px 16px; border-radius: 30px; cursor: pointer; margin-top: 8px; }
+    .event-detail { max-height: 0; overflow: hidden; transition: max-height 0.3s; color: #e6d5b3; margin-top: 8px; }
+    .event-detail.show { max-height: 150px; padding-top: 8px; }
+
+    /* banners */
+    .banner-grid { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
+    .banner-card { flex: 1 1 200px; background-size: cover; background-position: center; border-radius: 28px; overflow: hidden; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid rgba(255,200,100,0.4); min-height: 140px; }
+    .banner-card:hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.3); }
+    .banner-card:active { transform: scale(0.97); }
+    .banner-inner { background: linear-gradient(135deg, rgba(0,0,0,0.7), rgba(0,0,0,0.5)); backdrop-filter: blur(3px); padding: 1rem; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+    .banner-icon { font-size: 2.2rem; margin-bottom: 8px; }
+    .banner-title { font-weight: bold; color: #ffdd99; font-size: 1rem; }
+    .banner-sub { font-size: 0.7rem; color: #ccc; margin-top: 4px; }
+
+    .survey-btn { background: linear-gradient(95deg, #5f6eff, #c56eff); border: none; padding: 0.9rem 2.5rem; border-radius: 60px; font-weight: bold; font-size: 1.2rem; color: white; cursor: pointer; margin: 0 auto; display: block; }
+    .footer-single { background: rgba(0,0,0,0.5); padding: 1.2rem; display: flex; justify-content: center; border-top: 1px solid #f3bc5c66; gap: 10px; }
+
+    /* sidebar & modals */
+    .sidebar-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.75); backdrop-filter: blur(8px); z-index: 1100; visibility: hidden; opacity: 0; transition: 0.2s; }
+    .sidebar-overlay.open { visibility: visible; opacity: 1; }
+    .sidebar-drawer { background: #161b2b; width: min(300px, 80%); height: 100%; padding: 2rem 1rem; border-right: 3px solid #ffae5a; transform: translateX(-100%); transition: 0.2s; }
+    .sidebar-overlay.open .sidebar-drawer { transform: translateX(0); }
+    .menu-list-side button { background: #282e44; border: none; width: 100%; text-align: left; padding: 0.7rem 1rem; margin: 6px 0; border-radius: 40px; color: #eee; cursor: pointer; transition: 0.2s; }
+    .menu-list-side button:hover { background: #3a4260; color: #ffda99; }
+    .close-drawer { background: #ff8c5a; margin-top: 2rem; width: 100%; border: none; padding: 0.7rem; border-radius: 40px; cursor: pointer; font-weight: bold;}
+    .modal-generic { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(6px); z-index: 1500; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0; transition: 0.2s; }
+    .modal-generic.open { visibility: visible; opacity: 1; }
+    .modal-card { background: #21263f; max-width: 90%; width: 550px; border-radius: 48px; padding: 1.5rem; border: 2px solid #ffb95e; color: white; max-height: 80vh; overflow-y: auto; }
+    .account-row { display: flex; align-items: center; gap: 14px; background: #2f354a; border-radius: 60px; padding: 8px 14px; margin-bottom: 12px; flex-wrap: wrap; }
+    .account-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
+    .survey-option { background: #2f354a; border-radius: 40px; padding: 12px; margin-bottom: 12px; cursor: pointer; color: white;}
+    .close-modal-btn { background: #ff784b; border: none; width: 100%; padding: 10px; border-radius: 40px; margin-top: 1rem; cursor: pointer; color: white; font-weight: bold;}
+    .animate-click { animation: btnPop 0.2s ease-out; }
+    @keyframes btnPop { 0% { transform: scale(1); } 50% { transform: scale(0.94); } 100% { transform: scale(1); } }
+
+    @media (max-width: 700px) { .server-header { padding: 0.7rem 1rem; } .category-title { font-size: 1.4rem; } .server-name { font-size: 1.3rem; } .gif-banner img { height: 120px; } .banner-card { flex: 1 1 150px; } .mv-card { flex: 1 1 150px; } }
+  </style>
+</head>
+<body>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<div id="splashScreen" class="splash-overlay">
+  <video class="splash-video" autoplay muted playsinline loop>
+    <source src="https://cdn.pixabay.com/video/2023/07/15/173306-846128579_large.mp4" type="video/mp4">
+  </video>
+</div>
+
+<div id="authScreen" class="login-container">
+  
+  <div id="loginBox" class="login-box">
+    <h2>✧ Welcome Back ✧</h2>
+    <p>Sign in to access the hub</p>
+    <div id="loginError" class="auth-error"></div>
+    <input type="email" id="loginEmail" class="login-input" placeholder="Email Address">
+    <input type="password" id="loginPassword" class="login-input" placeholder="Password">
+    <button class="auth-btn login" onclick="handleLogin()">Log In</button>
+    
+    <div class="auth-divider">OR</div>
+    
+    <button class="auth-btn google" onclick="handleGoogleSignIn()">
+      <svg style="width:18px;height:18px;" viewBox="0 0 24 24">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+      </svg>
+      Continue with Google
+    </button>
+    
+    <button class="auth-toggle" onclick="toggleAuthView('signup')">Don't have an account? Sign up here</button>
+  </div>
+
+  <div id="signupBox" class="login-box" style="display: none;">
+    <h2>✧ Join Us ✧</h2>
+    <p>Create a new account</p>
+    <div id="signupError" class="auth-error"></div>
+    <input type="email" id="signupEmail" class="login-input" placeholder="Email Address">
+    <input type="password" id="signupPassword" class="login-input" placeholder="Password">
+    <button class="auth-btn signup" onclick="handleSignUp()">Create Account</button>
+    
+    <div class="auth-divider">OR</div>
+    
+    <button class="auth-btn google" onclick="handleGoogleSignIn()">
+      <svg style="width:18px;height:18px;" viewBox="0 0 24 24">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+      </svg>
+      Continue with Google
+    </button>
+    
+    <button class="auth-toggle" onclick="toggleAuthView('login')">Already have an account? Log in here</button>
+  </div>
+</div>
+
+<div id="verificationScreen" class="login-container" style="display: none;">
+  <div class="login-box">
+    <h2>✧ Verify Email ✧</h2>
+    <p>We have sent you a verification email to <strong id="verifyEmailText" style="color: #ffae5a;"></strong>. Please verify it and log in.</p>
+    <button class="auth-btn signup" onclick="showLoginScreen()">Return to Log In</button>
+  </div>
+</div>
+
+<div id="mainHub">
+  <div class="server-container">
+    <div class="server-header">
+      <button class="menu-icon" id="menuDrawerBtn">☰ MENU</button>
+      <div class="server-name">✧ Fujodansheesh ✧</div>
+      <div class="avatar-wrapper" id="topAvatarBtn">
+        <video class="avatar-bg-vid" autoplay muted loop playsinline>
+          <source src="https://cdn.pixabay.com/video/2023/03/29/157527-816180990_tiny.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+
+    <div class="server-body">
+      <div class="gif-banner">
+        <img src="https://media4.giphy.com/media/v1.Y2lkPTc5MGI3NjExYmVrczZqaWc5Znh3ZmhudmI3c3FjeWlsb2NibTV0ZzZwa2s4eWljaSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/3o7abB06u9bNzA8LC8/giphy.gif" alt="banner">
+      </div>
+      <div id="dynamicContentArea"></div>
+    </div>
+
+    <div class="footer-single">
+      <button class="survey-btn" id="singleSurveyBtn">📋 SURVEY CENTER</button>
+      <button class="survey-btn" onclick="firebase.auth().signOut()" style="background: transparent; border: 1px solid white;">Log Out</button>
+    </div>
+  </div>
+</div>
+
+<div id="sidebarMenuOverlay" class="sidebar-overlay"><div class="sidebar-drawer"><h2 style="color:#ffcf8a;">📌 SERVER HUB</h2><ul class="menu-list-side" id="menuListSidebar"></ul><button class="close-drawer" id="closeSidebarBtn">✖ CLOSE</button></div></div>
+<div id="profileModal" class="modal-generic"><div class="modal-card" style="text-align:center;"><video autoplay muted loop style="width:100px; border-radius:50%; margin-bottom:12px;"><source src="https://cdn.pixabay.com/video/2023/01/23/147543-794935702_tiny.mp4" type="video/mp4"></video><h3>✦ ComiCon Official ✦</h3><p>Head Developer & Designer<br>🎨 "Bulletin Head"<br>💜 MODERATOR</p><button class="close-modal-btn" id="closeProfileModalBtn">CLOSE</button></div></div>
+
+<div id="videoModal" class="video-modal">
+  <div class="video-modal-content">
+    <div class="video-modal-title" id="videoModalTitle">Now Playing</div>
+    <video id="modalVideoPlayer" controls preload="none">
+      <source id="modalVideoSource" src="" type="video/mp4">
+    </video>
+    <div id="videoModalInteractions"></div>
+    <button class="close-video-btn" id="closeVideoModalBtn">✖ CLOSE</button>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // CUSTOM TOAST NOTIFICATIONS 
+  // ==========================================
+  function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = message;
+    container.appendChild(toast);
+    
+    setTimeout(() => toast.classList.add('show'), 10);
+    setTimeout(() => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 300);
+    }, 3000);
+  }
+
+  // ==========================================
+  // FIREBASE SETUP & AUTHENTICATION
+  // ==========================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyDo63lEFaFNIvA7nsBMwxANl82OAeifL-g",
+    authDomain: "fujodansheesh.firebaseapp.com",
+    projectId: "fujodansheesh",
+    storageBucket: "fujodansheesh.firebasestorage.app",
+    messagingSenderId: "609725565668",
+    appId: "1:609725565668:web:9162da70606c56acc67af1",
+    measurementId: "G-0DDG6TTX9Y"
+  };
+  firebase.initializeApp(firebaseConfig);
+
+  let auth = firebase.auth();
+  let db = firebase.database(); 
+  let currentUser = null;
+  let activeListeners = []; 
+
+  function getUsername(user) {
+    if (!user) return "Anonymous";
+    if (user.displayName) return user.displayName;
+    if (user.email) return user.email.split('@')[0];
+    return "User";
+  }
+
+  function toggleAuthView(view) {
+    document.getElementById('loginError').innerText = "";
+    document.getElementById('signupError').innerText = "";
+    if (view === 'signup') {
+      document.getElementById('loginBox').style.display = 'none';
+      document.getElementById('signupBox').style.display = 'block';
+    } else {
+      document.getElementById('loginBox').style.display = 'block';
+      document.getElementById('signupBox').style.display = 'none';
+    }
+  }
+
+  function showLoginScreen() {
+    document.getElementById('authScreen').style.display = 'flex';
+    document.getElementById('verificationScreen').style.display = 'none';
+    document.getElementById('mainHub').style.display = 'none';
+    toggleAuthView('login');
+  }
+
+  function showMainHub() {
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('verificationScreen').style.display = 'none';
+    document.getElementById('mainHub').style.display = 'block';
+    renderCurrentSection();
+  }
+
+  function showVerificationScreen(email) {
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('mainHub').style.display = 'none';
+    document.getElementById('verificationScreen').style.display = 'flex';
+    document.getElementById('verifyEmailText').innerText = email;
+  }
+
+  auth.onAuthStateChanged((user) => {
+    if (user) {
+      if (user.emailVerified) {
+        currentUser = user;
+        showToast(`Welcome back, ${getUsername(user)}!`, "success");
+        showMainHub();
+      } else {
+        auth.signOut();
+      }
+    } else {
+      currentUser = null;
+      if (document.getElementById('verificationScreen').style.display !== 'flex') {
+        showLoginScreen();
+      }
+    }
+  });
+
+  function handleLogin() {
+    if(!auth) return;
+    document.getElementById('loginError').innerText = "";
+    const e = document.getElementById('loginEmail').value, p = document.getElementById('loginPassword').value;
+    auth.signInWithEmailAndPassword(e, p).then((userCredential) => {
+      if (!userCredential.user.emailVerified) {
+        auth.signOut().then(() => showVerificationScreen(e));
+      }
+    }).catch(err => document.getElementById('loginError').innerText = err.message);
+  }
+
+  function handleSignUp() {
+    if(!auth) return;
+    document.getElementById('signupError').innerText = "";
+    const e = document.getElementById('signupEmail').value, p = document.getElementById('signupPassword').value;
+    auth.createUserWithEmailAndPassword(e, p).then((userCredential) => {
+      userCredential.user.sendEmailVerification().then(() => {
+        auth.signOut().then(() => showVerificationScreen(e));
+      });
+    }).catch(err => document.getElementById('signupError').innerText = err.message);
+  }
+
+  function handleGoogleSignIn() {
+    if (!auth) return;
+    document.getElementById('loginError').innerText = "";
+    document.getElementById('signupError').innerText = "";
+    const provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch((err) => {
+      document.getElementById('loginError').innerText = err.message;
+      document.getElementById('signupError').innerText = err.message;
+    });
+  }
+
+  // ==========================================
+  // REAL-TIME THREADED LIKES & COMMENTS ENGINE
+  // ==========================================
+  
+  function generateItemId(title) {
+    return "id_" + title.replace(/[^a-zA-Z0-9]/g, '').substring(0, 20);
+  }
+
+  function buildInteractionUI(itemId) {
+    return `
+      <div class="item-interactions" id="interactions-${itemId}">
+        <button class="interaction-like-btn" id="like-btn-${itemId}" onclick="toggleItemLike('${itemId}')">
+          ❤️ Like (<span id="like-count-${itemId}">0</span>)
+        </button>
+        <div class="comment-input-area">
+          <input type="text" id="comment-input-${itemId}" class="item-comment-input" placeholder="Add a comment...">
+          <button class="item-comment-btn" onclick="postItemComment('${itemId}')">Post</button>
+        </div>
+        <div class="item-comments-list" id="comments-list-${itemId}">
+          <span style="color:#888; font-size:0.8rem;">Loading conversation...</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function toggleItemLike(itemId) {
+    if (!db || !currentUser) return showToast("You must be logged in to like!", "error");
+    const uid = currentUser.uid;
+    const likeRef = db.ref(`itemStats/${itemId}/likedBy/${uid}`);
+    
+    likeRef.once('value').then(snap => {
+      if (snap.exists()) {
+        likeRef.remove();
+        showToast("Like removed", "success");
+      } else {
+        likeRef.set(true);
+        showToast("Liked!", "success");
+      }
+    }).catch(err => showToast(err.message, "error"));
+  }
+
+  function listenToItemLikes(itemId) {
+    if (!db) return;
+    const ref = db.ref(`itemStats/${itemId}/likedBy`);
+    ref.on('value', snap => {
+      const countEl = document.getElementById(`like-count-${itemId}`);
+      const btnEl = document.getElementById(`like-btn-${itemId}`);
+      
+      const val = snap.val() || {};
+      const count = Object.keys(val).length;
+      
+      if (countEl) countEl.innerText = count;
+      if (btnEl && currentUser) {
+        if (val[currentUser.uid]) btnEl.classList.add('liked');
+        else btnEl.classList.remove('liked');
+      }
+    });
+    activeListeners.push(ref);
+  }
+
+  function postItemComment(itemId) {
+    if (!db || !currentUser) return showToast("Log in to comment!", "error");
+    const input = document.getElementById(`comment-input-${itemId}`);
+    const text = input.value.trim();
+    if (!text) return showToast("Comment cannot be empty", "error");
+    db.ref(`itemStats/${itemId}/comments`).push({
+      author: getUsername(currentUser),
+      text: text,
+      timestamp: firebase.database.ServerValue.TIMESTAMP
+    }).then(() => {
+      input.value = '';
+      showToast("Comment posted!", "success");
+    }).catch(err => showToast(err.message, "error"));
+  }
+
+  function listenToComments(itemId) {
+    if (!db) return;
+    const list = document.getElementById(`comments-list-${itemId}`);
+    if (!list) return;
+    const ref = db.ref(`itemStats/${itemId}/comments`).orderByChild('timestamp');
+    ref.on('value', snapshot => {
+      list.innerHTML = '';
+      if (!snapshot.exists()) {
+        list.innerHTML = "<span style='color:#888; font-size:0.8rem;'>No comments yet. Start the conversation!</span>";
+        return;
+      }
+
+      snapshot.forEach(childSnap => {
+        const commentId = childSnap.key;
+        const data = childSnap.val();
+        const author = data.author || 'User';
+        const likesObj = data.likes || {};
+        const likeCount = Object.keys(likesObj).length;
+        const isLiked = currentUser && likesObj[currentUser.uid];
+
+        const html = `
+          <div class="mini-comment" id="comment-${commentId}">
+            <strong>${author}:</strong> ${data.text}
+            <div class="comment-actions">
+              <button class="comment-action-btn ${isLiked ? 'liked' : ''}" onclick="toggleCommentLike('${itemId}', '${commentId}')">
+                ❤️ ${likeCount}
+              </button>
+              <button class="comment-action-btn" onclick="toggleReplyUI('${commentId}')">↩ Reply</button>
+            </div>
+            
+            <div class="reply-input-area" id="reply-area-${commentId}">
+              <input type="text" id="reply-input-${commentId}" class="item-comment-input" placeholder="Write a reply..." style="padding: 6px 10px;">
+              <button class="item-comment-btn" style="padding: 6px 12px;" onclick="postReply('${itemId}', '${commentId}')">Send</button>
+            </div>
+
+            <div class="comment-thread" id="replies-list-${commentId}"></div>
+          </div>
+        `;
+        list.insertAdjacentHTML('beforeend', html);
+        listenToReplies(itemId, commentId);
+      });
+    });
+    activeListeners.push(db.ref(`itemStats/${itemId}/comments`)); 
+  }
+
+  function toggleCommentLike(itemId, commentId) {
+    if (!db || !currentUser) return showToast("Log in to like a comment!", "error");
+    const uid = currentUser.uid;
+    const ref = db.ref(`itemStats/${itemId}/comments/${commentId}/likes/${uid}`);
+    
+    ref.once('value').then(snap => {
+      if (snap.exists()) ref.remove();
+      else ref.set(true);
+    });
+  }
+
+  function toggleReplyUI(commentId) {
+    const area = document.getElementById(`reply-area-${commentId}`);
+    if (area) area.classList.toggle('active');
+  }
+
+  function postReply(itemId, commentId) {
+    if (!db || !currentUser) return showToast("Log in to reply!", "error");
+    const input = document.getElementById(`reply-input-${commentId}`);
+    const text = input.value.trim();
+    if (!text) return;
+    db.ref(`itemStats/${itemId}/comments/${commentId}/replies`).push({
+      author: getUsername(currentUser),
+      text: text,
+      timestamp: firebase.database.ServerValue.TIMESTAMP
+    }).then(() => {
+      input.value = '';
+      toggleReplyUI(commentId); 
+      showToast("Reply posted!", "success");
+    }).catch(err => showToast(err.message, "error"));
+  }
+
+  function listenToReplies(itemId, commentId) {
+    const list = document.getElementById(`replies-list-${commentId}`);
+    if (!list) return;
+
+    const ref = db.ref(`itemStats/${itemId}/comments/${commentId}/replies`).orderByChild('timestamp');
+    ref.on('value', snap => {
+      list.innerHTML = '';
+      if (!snap.exists()) return;
+      snap.forEach(child => {
+        const data = child.val();
+        list.innerHTML += `<div class="thread-reply"><strong>${data.author}:</strong> ${data.text}</div>`;
+      });
+    });
+    activeListeners.push(db.ref(`itemStats/${itemId}/comments/${commentId}/replies`));
+  }
+
+  function attachRealtimeInteractions() {
+    activeListeners.forEach(ref => ref.off());
+    activeListeners = [];
+
+    document.querySelectorAll('.item-interactions').forEach(container => {
+      const itemId = container.id.replace('interactions-', '');
+      listenToItemLikes(itemId);
+      listenToComments(itemId);
+    });
+  }
+
+  // ==========================================
+  // ORIGINAL CONTENT LOGIC (FULLY RESTORED)
+  // ==========================================
+
+  function makeExpandableCard(imgSrc, title, shortDesc, extraHtml, isVideo = false) {
+    const itemId = generateItemId(title);
+    const mediaHtml = isVideo ? `<video controls style="width:100%; border-radius:24px;" src="${imgSrc}" poster="" preload="none"></video>` : `<img class="media-img" src="${imgSrc}" alt="media">`;
+    const interactionHtml = buildInteractionUI(itemId);
+
+    return `<div class="expandable-card">
+      <div class="card-preview" onclick="this.nextElementSibling.classList.toggle('show'); this.querySelector('.expand-btn').innerText = this.nextElementSibling.classList.contains('show') ? '▲ Show less' : '▼ More info';">
+        ${mediaHtml}
+        <div class="media-title">${title}</div>
+        <div class="caption-text">${shortDesc}</div>
+        <button class="expand-btn">▼ More info</button>
+      </div>
+      <div class="extra-content">${extraHtml}</div>
+      ${interactionHtml}
+    </div>`;
+  }
+
+  function getMergedHomeAnnounceDaily() {
+    return `<div class="discord-category"><div class="category-title">🏠 📢 📅 HOME • ANNOUNCEMENTS</div>
+      ${makeExpandableCard("https://swebtoon-phinf.pstatic.net/20240307_4/1709776093572wQ27n_JPEG/thumbnail.jpg", "✨ Welcome to Fujodansheesh Server!", "Main Founder: Hasegawa | Co-Founders: Nakyum & Mama Nut.", '<font color="white"><strong>Full details:</strong> Community milestone: 900+ members! Mental Health Break Party to be announced. Join our Discord for exclusive roles.</font>') }
+      ${makeExpandableCard("https://media2.giphy.com/media/26ufdipQqU2lhNA4g/giphy.gif", "📢 SUMMER PARTY WINNERS", "CHECK MORE INFO!",'<font color="white"><strong>To be announced:</strong> Summer party game winners: Witty Introduction - Jayden, 4 PICS 1 WORD - COMICON, Scavenger Hunt - CZAR & ALIXX, Snatch Game - Kuroneko</font>') }
+      ${makeExpandableCard("https://media3.giphy.com/media/3o7abB06u9bNzA8LC8/giphy.gif", "📅 MENTAL HEALTH BREAK PART 2 - UPCOMING", "SONG AUCTION AND LINE DISTRIBUTION ✨", '<font color="white"><strong>Schedule:</strong> STARTING from April 26 - May 7.</font>') }
+    </div>`;
+  }
+
+  function getMergedFeaturesSnapics() {
+    return `<div class="discord-category"><div class="category-title">⭐ FEATURES & SNAPICS/VIDEOS</div>
+      ${makeExpandableCard("https://picsum.photos/id/104/500/300", "Community Spotlight: PLACEHOLDER", "PLACEHOLDER", "<strong>Links:</strong> <a href='https://example.com/fanart-gallery' target='_blank' class='direct-link-button'>Online Gallery</a>")}
+      ${makeExpandableCard("https://picsum.photos/id/20/500/300", "📸 Sunset Bulletin Meetup - PLACEHOLDER", "Photo by ComiCon • April 2, 2026", "<strong>Full album:</strong> <a href='https://example.com/meetup-photos' target='_blank' class='direct-link-button'>View Online Photos</a>")}
+      ${makeExpandableCard("https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "🎬 Behind the Scenes: Dev Vlog - PLACEHOLDER", "UES talks about board evolution.", "<strong>Watch more:</strong> <a href='https://youtu.be/dQw4w9WgXcQ' target='_blank' class='direct-link-button'>Extended Vlog (Online)</a>", true)}
+    </div>`;
+  }
+
+  function getMergedQuotesMemes() {
+    return `<div class="discord-category"><div class="category-title">💬 QUOTES & 😂 MEMES</div>
+      ${makeExpandableCard("Quotes/1.png", "“GOODNESS GRACIOUS!!”", "— SUNOO • #VISEGANDAMOVIE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/2.png", "“HELLO T*TE”", "— MAMA NUT • #JOKELANGPO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/3.png", "“TAMAD PO”", "— HACHISORA • #TAMADTALAGA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/4.png", "“JAEKYUNG DI NAGBABAGO”", "— ALIXX • #MAGBAGONA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/5.png", "“EWAN NATIN ANG ISA”", "— HASEGAWA • #MLISLIFE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/6.png", "“HELL WEEK NA COLLEGE STUDENTS”", "— MOWCHIE • #LABANJAPAN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/7.png", "“AKALA LANG PALA”", "— EVRHEARTZ • #WALANGSUMMERBREAK", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/8.png", "“BURACAY BEACH E PROMPT NYO”", "— NEKO • #AIPROMPT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/9.png", "“TNGN MO”", "— KURONEKO • #BANO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/10.png", "“DAMING QUOTES”", "— CZAR • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/11.png", "“SS SA ONLINE CLASS”", "— Z3T • #SANA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/12.png", "“CUTE KO TALAGA”", "— HOSEKI • #CUTEKO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/13.png", "“TIME OUT MUNA KITA”", "— COMICON • #TIMEOUT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/14.png", "“67”", "— KYE • #67", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/15.png", "“PAANO GUMAWA NANG QUOTES?”", "— MOEWCHIE • #QUOTE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/16.png", "“NATAE KA? HINDI PO, CHOCOLATE LANG PO YAN.”", "— KIANA • #CHOCOLATELANGYAN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/17.png", "“QUOTE: MISS KO NA SYA”", "— ALIXX • #CHOCOBUNNY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/18.png", "“ADD TO CART: CHASE MILLER”", "— Z3T • #KMIYC", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/19.png", "“MURA WELL”", "— KURONEKO • #TNGNNYO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/20.png", "“KULIT NYO, DI PA NAGNANAPKIN”", "— HOSEKI • #TABLENAPKIN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/21.png", "“BANGIS MO BOY”", "— HOSEKI • #BANGIS", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/22.png", "“KISS ME LOVER BOY”", "— JL • #MWUAH", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/23.png", "“DI PA ALAM, NGAYON ALAM NA”", "— JL • #SPAMQUOTE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/24.png", "“I DON LAB U”", "— COMICON • #REDCHILI", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/25.png", "“ANO NA?”", "— KIANA • #ANO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/26.png", "“IBATO MO SI KUYA COMI”", "— KIANA • #GOKUYACOMI", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/27.png", "“ANG ANOOOO?”", "— CZAR • #THEB", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/28.png", "“MASYAKIP SHINGAW KO”", "— HOSEKI • #SINGAW", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/29.png", "“PILL PAMPA-DEPRESS”", "— XIAO • #DEPRILLS", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/30.png", "“NANG ANO?”", "— CZAR • #MALAKI", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/31.png", "“SERVER MUTE OR BAN?”", "— KIANA • #SER", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/32.png", "“ALIVE”", "— KIANA • #BUHAY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/33.png", "“HEIGHT YAN”", "— HOSEKI • #INCHES", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/34.png", "“YOUR MOTHER IS PINK”", "— IG • #PINKMOTHER", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/35.png", "“BUMASA KASI KAYO”", "— IG • #READBL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/36.png", "“FLOWER POWER”", "— RARW • #PANTY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/37.png", "“ALIW MO GRINDRELLA”", "— RARW • #FANNIGRINDRELLA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/38.png", "“COLLEGE STUDENTS NAMAN ANG MAG HIHIRAP”", "— MOWCHIE • #AMEN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/39.png", "“KINAIN NA SI HYUNA”", "— RARW • #BITEBITE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/40.png", "“GULAT YARN?”", "— RARW • #LAH", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/41.png", "“BL RECO SA INYO”", "— KYE • #BL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/42.png", "“NGL NI KRYI PURO UH-HUH”", "— KRYI • #UHHUH", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/43.png", "“BAKLA AKO”", "— XIAO • #BAKLA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/44.png", "“NEW ACHIEVEMENT UNLOCK”", "— NAKYUM • #NEW", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/45.png", "“20 CHARGERS?!”", "— XIELAN KYUNG • #SCARY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/46.png", "“BAD PO ITO, WAG TULARAN”", "— RARW • #R18", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/47.png", "“BAD PO ITO, WAG TULARAN”", "— XIAO • #R18", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/48.png", "“KOMEDYA KA”", "— ALIXX • #COMEDY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/49.png", "“STOP NA KASI”", "— XIAO • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/50.png", "“TNGN NYO, HIRAP MAG CODE HA EME - COMI”", "— CZAR • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/51.png", "“HOSEKI IS THE BEST POLICY”", "— HOSEKI • #POLICY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/52.png", "“KISS KISS NI SANGWOO”", "— YEOWONYOUNG • #SANGWOO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/53.png", "“WAG NA KASI”", "— HOSEKI • #LUTONG", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/54.png", "“TAMA SI KRYI, EASY ON ME - COMI”", "— KRYI • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/55.png", "“SQUID GAME”", "— RAWR • #MEPHISTO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/56.png", "“MEPHISTO LOVER”", "— HOSEKI • #MEPHISTO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/57.png", "“KAYA WAG MAGING BALIW”", "— KIANA • #BALIW", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/58.png", "“NATATAE”", "— HOSEKI • #TAEWELL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/59.png", "“FEELING INVALIDATED”", "— KIANA • #SAD", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/60.png", "“TAE WELL PO”", "— KYY • #TAEKA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/61.png", "“BAD PO ITO, WAG TULARAN”", "— RAWR • #R18", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/62.png", "“WAG PURO QUOTE NANG MEMES”", "— MOI • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/63.png", "“HOME SHOULD BE SAFE”", "— KIANA • #SAFETY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/64.png", "“ITO NA NAMAN YUNG GOODNESS GRACIOUS”", "— FIFTH • #VICEGANDA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/65.png", "“AYOKO KUNG TAWAGING NYO KO BROTHER”", "— FIFTH • #VICEGANDA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/66.png", "“VICE GANDA NA NAMAN”", "— BOM • #VICEGANDA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/67.png", "“CRIMINAL?”", "— CZAR • #VICEGANDA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/68.png", "“BROTHER”", "— BOM • #KUYA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/69.png", "“CHAT BOX”", "— LEYAH • #CTBX", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/70.png", "“AYOKO NA MAG CAPTION - COMI”", "— FUARI • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/71.png", "“AYOKO NA MAG CAPTION - COMI”", "— KIANA • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/72.png", "“I LOVE MYSELF”", "— RED FLAG KA BAKLA • #DUETWITHSELF", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/73.png", "“LEMON”", "— ALIXX • #MERON", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/74.png", "“TEQUILLA”", "— HOSEKI • #GUSTO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/75.png", "“ANO KASALANAN KO? - COMI”", "— KIANA • #COMI", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/76.png", "“CHEWABLE KA JAN”", "— COMI • #CHEW", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/77.png", "“TAE WELL KIANA”", "— COMI • #GO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/78.png", "“SAING LANG TAS DI NA PO BABALIK MGA 10 YEARS”", "— KOMIYA /COMI'S TWIN • #RICECOOKER", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/79.png", "“KUMANTA KA KASI KIANA!”", "— COMI • #KANTA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/80.png", "“BAT KA GALIT?”", "— COMI • #GOOGLEMO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/81.png", "“PARA SAYO NAYA”", "— SEORIN • #WHEELSONTHEBUS", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/82.png", "“KA HEIGHT YUNG ANO?”", "— KRYI • #TITAN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/83.png", "“MAGIC LANG YUN GUYS HAHA”", "— COMI • #LIZARD", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/84.png", "“LEVI LEVI LEVI”", "— HOSEKI • #AOT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/85.png", "“SAYO NA NGA YAN”", "— Z3T • #KMIYC", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/86.png", "“BAT KA GALIT?”", "— COMI • #CODEPAMORE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/87.png", "“SEND KAYO NANG PIC TAS LOADING”", "— COMI • #SIGNALTALAGA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/88.png", "“VICE GANDA TAYO”", "— JL • #VICEGANDA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/89.png", "“COLLEGE SCHEDULE”", "— JL • #COLLEGE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/90.png", "“PANO MO NASABI?”", "— NAYA • #MALALA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/91.png", "“DESERVE O DESERVE?”", "— KOMIYA • #SANGWOOWOO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/92.png", "“HINDI PO ATE~”", "— SEORIN • #BALIW", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/93.png", "“SAAN BA?”", "— NAYA • #LOOKANDLISTEN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/94.png", "“BAKA MABUNTIS YAN”", "— NAYA • #CLLEGE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/95.png", "“2 SEM NSTP”", "— JL • #NSTP", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/96.png", "“MAGASTOS YUNG PROGRAM”", "— JL • #COLLEGE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/97.png", "“TRY MO DAW WAG MAG GANYA”", "— SEORIN • #NATATAE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/98.png", "“WE LOVE SOAPY”", "— HASEGAWA • #LOVESOAP", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/99.png", "“KOMEDYA KA”", "— NEKO • #FUN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/100.png", "“ANO YAN? 67”", "— NAYA • #67", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/101.png", "“BTS O BITIIS?”", "— KIANA • #BTS", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/102.png", "“SODA POP COLA”", "— KRYI • #SAJABOYS", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/103.png", "“BABY SHARK...”", "— KRYI • #BBSHARK", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/104.png", "MALUNGGAY PANDESAL”", "— KRYI • #MLNGYPNDSL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/105.png", "“AWAT KAYO”", "— KRYI • #STOPIT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/106.png", "“APRIL PA PERO KATAKOT NA”", "— KRYI • #HLLWNPRTY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/107.png","“APRIL PA PERO KATAKOT NA”", "— KRYI • #HLLWNPRTY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/108.png", "“1K EACH ANG MANOK”", "— KRYI • #MANOK", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/109.png", "“MAG KA UTI KA YAN”", "— SEORIN • #COKE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/110.png", "“AYUN KOMEDYA”", "— COMI • #PNDSLNYA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/111.png", "“GOLDEN O LANGIT?”", "— NAYA • #UP", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/112.png", "“ISSUE UPDATE”", "— KRYI • #GOOGLEMO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/113.png", "“HUH?”", "— NEKO • #BINI", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/114.png", "“FRUIT SALAD KAYO JAN”", "— LENNOX • #FRESH", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/115.png", "“ANONG MASARAP”", "— MOWCHIE • #SARAP", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/116.png", "“ANG MAHAL NANG TIME”", "— COMI • #GOLD", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/117.png", "“VOLUNTARY”", "— KEN • #COLLAB", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/118.png", "“RAAAAAAAAWWWWRRR”", "— KURONEKO • #BANGIS", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/119.png", "“MGA BALIW NA”", "— JL • #CRAZY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/120.png", "“DADDY”", "— LENNOX • #DAD", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/121.png", "“SINO SYA?”", "— WINN • #MWUAH", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/122.png", "“SHY TYPE”", "— KURONEKO • #SHY", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/123.png", "“ARAY MO”", "— Z3T • #DIMAHAL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/124.png", "“TUMAE KA!”", "— RAWR • #TAE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/125.png", "“JUST BREATH”", "— YEOWONYOUNG • #BEPEACEFUL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/126.png", "“JUST BREATH”", "— YEO • #BEPEACEFUL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/127.png", "“PARA SA TICKET”", "— KYR • #TICKET", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/128.png", "“ANO YAN?”", "— SOAPY • #PWET", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/129.png", "“BOOM BOOM BOOM”", "— HASEGAWA • #BOOM", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/130.png", "“HAHAHAHAHAHA”", "— HASEGAWA • #UBOATTV", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/131.png", "FIRE WORKS", "— LENNOX • #BOOM", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/132.png", "“GOLDEN RATIO”", "— KRYI • #GOLDEN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/133.png", "“ARAY MO”", "— NEKO • #BAWAL", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/134.png", "“COCONUT”", "— NAKYUM • #NUT", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/135.png", "“MAGPAPAGAWA”", "— RAWR • #AC", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/136.png", "“SLEEP WELL”", "— KYE • #SLEEP", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/137.png", "“DAMAY DAMAY”", "— NAYA • #DROP", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/138.png", "“TIL DEATH DO US APART”", "— WINN • #AMEN", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/139.png", "“ARAY MO”", "— NAKYUM • #STEELPIPE", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/140.png", "“SAJA BOYS”", "— WINN • #SAJA", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/141.png", "“WHAT?”", "— DAWN • #EH", '<font color="white"><strong>Context:</strong> N/A</font>')}
+      ${makeExpandableCard("Quotes/142.png", "“BAT KA GALIT?”", "— COMI • #GOOGLEMO", '<font color="white"><strong>Context:</strong> N/A</font>')}
+    </div>`;
+  }
+
+  function getFounderPosts() {
+    return `<div class="discord-category"><div class="category-title">👑 FOUNDER POSTS</div>
+      ${makeExpandableCard("https://picsum.photos/id/36/500/300", "Founder's Letter: Our Journey 1", "PLACEHOLDER", '<font color="white"><strong>Read full letter:</strong> <a href="https://example.com/founder-letter" target="_blank" class="direct-link-button">🔗 Online Letter</a>)</font>')}
+      ${makeExpandableCard("https://picsum.photos/id/36/500/300", "Founder's Letter: Our Journey 2", "PLACEHOLDER", '<font color="white"><strong>Read full letter:</strong> <a href="https://example.com/founder-letter" target="_blank" class="direct-link-button">🔗 Online Letter</a>)</font>')}
+    </div>`;
+  }
+
+  function getColorCodedMVs() {
+    const videos = [
+      { title: "1. SPAGHETTI", file: "COLORCODEDMVS/1.mp4", icon: "🍝" },
+      { title: "2. WANNABE", file: "COLORCODEDMVS/2.mp4", icon: "🎤" },
+      { title: "3. GOOD THING", file: "COLORCODEDMVS/3.mp4", icon: "✨" },
+      { title: "4. BLUE VALENTINE", file: "COLORCODEDMVS/4.mp4", icon: "💙" },
+      { title: "5. KARMA", file: "COLORCODEDMVS/5.mp4", icon: "🌀" },
+      { title: "6. MY CLEMATIS", file: "COLORCODEDMVS/6.mp4", icon: "🌸" },
+      { title: "7. ASIAN EYYY!", file: "COLORCODEDMVS/7.mp4", icon: "🌏" },
+      { title: "8. DAPAT PAKAK!", file: "COLORCODEDMVS/8.mp4", icon: "🔥" },
+      { title: "9. FUJODANSHEESH", file: "COLORCODEDMVS/9.mp4", icon: "🎵" },
+      { title: "10. BILL", file: "COLORCODEDMVS/10.mp4", icon: "💰" },
+      { title: "11. UGLY", file: "COLORCODEDMVS/11.mp4", icon: "😢" },
+      { title: "12. KISS AND MAKE UP", file: "COLORCODEDMVS/12.mp4", icon: "💋" },
+      { title: "13. ALLERGY", file: "COLORCODEDMVS/13.mp4", icon: "🤧" },
+      { title: "14. HWAA", file: "COLORCODEDMVS/14.mp4", icon: "🌸" },
+      { title: "15. FOREVER", file: "COLORCODEDMVS/15.mp4", icon: "♾️" },
+      { title: "16. BANG BANG", file: "COLORCODEDMVS/16.mp4", icon: "🔫" },
+      { title: "17. COLORFUL", file: "COLORCODEDMVS/17.mp4", icon: "🌈" },
+      { title: "18. EASY", file: "COLORCODEDMVS/18.mp4", icon: "😎" },
+      { title: "19. LINE WITHOUT A HOOK", file: "COLORCODEDMVS/19.mp4", icon: "🎣" },
+      { title: "20. CHEAP THRILLS", file: "COLORCODEDMVS/20.mp4", icon: "💸" },
+      { title: "21. I GOT YOU", file: "COLORCODEDMVS/21.mp4", icon: "🤝" },
+      { title: "22. FEEL SPECIAL", file: "COLORCODEDMVS/22.mp4", icon: "⭐" },
+      { title: "23. YOU DIDN'T KNOW", file: "COLORCODEDMVS/23.mp4", icon: "🤔" },
+      { title: "24. LOVE GAME", file: "COLORCODEDMVS/24.mp4", icon: "💕" },
+      { title: "25. BRAVE", file: "COLORCODEDMVS/25.mp4", icon: "🦁" },
+      { title: "26. LOVE ME LIKE YOU", file: "COLORCODEDMVS/26.mp4", icon: "💖" },
+      { title: "27. BATTITUDE", file: "COLORCODEDMVS/27.mp4", icon: "💖" },
+      { title: "28. FALLING IN LOVE", file: "COLORCODEDMVS/28.mp4", icon: "💖" },
+      { title: "29. SPICY", file: "COLORCODEDMVS/29.mp4", icon: "💖" },
+      { title: "30. DAT AHH DAT OOH", file: "COLORCODEDMVS/30.mp4", icon: "💖" },
+      { title: "31. GNARLY", file: "COLORCODEDMVS/31.mp4", icon: "💖" },
+      { title: "32. HOT SAUCE", file: "COLORCODEDMVS/32.mp4", icon: "💖" },
+      { title: "33. DUMDI DUMDI", file: "COLORCODEDMVS/33.mp4", icon: "💖" },
+      { title: "34. PANTROPIKO", file: "COLORCODEDMVS/34.mp4", icon: "💖" },
+      { title: "35. BITE ME", file: "COLORCODEDMVS/35.mp4", icon: "💖" },
+      { title: "36. SCARS", file: "COLORCODEDMVS/36.mp4", icon: "💖" },
+      { title: "37. BAILE", file: "COLORCODEDMVS/37.mp4", icon: "💖" },
+      { title: "38. WHERE THEM GIRLS AT", file: "COLORCODEDMVS/38.mp4", icon: "💖" },
+      { title: "39. BLINK GONE", file: "COLORCODEDMVS/39.mp4", icon: "💖" },
+      { title: "40. REWRITE THE STARS", file: "COLORCODEDMVS/40.mp4", icon: "💖" },
+      { title: "41. ADDICT", file: "COLORCODEDMVS/41.mp4", icon: "💖" },
+      { title: "42. PLAYBACK", file: "COLORCODEDMVS/42.mp4", icon: "💖" },
+      { title: "43. LOSER BABY", file: "COLORCODEDMVS/43.mp4", icon: "💖" },
+      { title: "44. HERE I AM / PRINCESSES JUST WANNA HAVE FUN", file: "COLORCODEDMVS/44.mp4", icon: "💖" },
+      { title: "45. ORANGE", file: "COLORCODEDMVS/45.mp4", icon: "💖" },
+      { title: "46. WOKE UP IN TOKYO", file: "COLORCODEDMVS/46.mp4", icon: "💖" },
+      { title: "47. HOT", file: "COLORCODEDMVS/47.mp4", icon: "💖" },
+      { title: "48. FREE", file: "COLORCODEDMVS/48.mp4", icon: "💖" },
+      { title: "49. TYPA GIRL", file: "COLORCODEDMVS/49.mp4", icon: "💖" },
+      { title: "50. SAYSO", file: "COLORCODEDMVS/50.mp4", icon: "💖" },
+      { title: "51. RED FLAVOR", file: "COLORCODEDMVS/51.mp4", icon: "💖" },
+      { title: "52. ICE CREAM", file: "COLORCODEDMVS/52.mp4", icon: "💖" },
+      { title: "53. SMART", file: "COLORCODEDMVS/53.mp4", icon: "💖" },
+      { title: "54. KLAXON", file: "COLORCODEDMVS/54.mp4", icon: "💖" },
+      { title: "55. ALCOHOL-FREE", file: "COLORCODEDMVS/55.mp4", icon: "💖" },
+      { title: "56. DANCE THE NIGHT AWAY", file: "COLORCODEDMVS/56.mp4", icon: "💖" },
+      { title: "57. POP OFF ATE", file: "COLORCODEDMVS/57.mp4", icon: "💖" },
+      { title: "58. BOOGSH!", file: "COLORCODEDMVS/58.mp4", icon: "💖" },
+      { title: "59. LET LOVE GO", file: "COLORCODEDMVS/59.mp4", icon: "💖" },
+      { title: "60. EYES ON YOU", file: "COLORCODEDMVS/60.mp4", icon: "💖" },
+      { title: "61. DIAMOND CITY LIGHTS", file: "COLORCODEDMVS/61.mp4", icon: "💖" },
+      { title: "62. SODA POP", file: "COLORCODEDMVS/62.mp4", icon: "💖" },
+      { title: "63. SWICY", file: "COLORCODEDMVS/63.mp4", icon: "💖" },
+      { title: "64. WIFE", file: "COLORCODEDMVS/64.mp4", icon: "💖" },
+      { title: "65. CROWN", file: "COLORCODEDMVS/65.mp4", icon: "💖" },
+      { title: "66. HAIR", file: "COLORCODEDMVS/66.mp4", icon: "💖" }
+    ];
+    
+    let html = `<div class="discord-category"><div class="category-title">🎨 COLOR-CODED MVs AND PLAY</div><div class="mv-grid" id="mvGridContainer">`;
+    videos.forEach((video) => {
+      html += `<div class="mv-card" data-video-file="${video.file}" data-video-title="${video.title}">
+        <div class="mv-thumb">${video.icon}</div>
+        <div class="media-title">${video.title}</div>
+        <div class="caption-text">Click to play →</div>
+      </div>`;
+    });
+    html += `</div></div>`;
+    return html;
+  }
+
+  function openVideoModal(videoFile, videoTitle) {
+    const modal = document.getElementById('videoModal');
+    const videoPlayer = document.getElementById('modalVideoPlayer');
+    const videoSource = document.getElementById('modalVideoSource');
+    const titleEl = document.getElementById('videoModalTitle');
+    const interactionZone = document.getElementById('videoModalInteractions');
+    
+    videoPlayer.pause();
+    videoSource.src = ''; videoPlayer.load();
+    videoSource.src = videoFile; videoPlayer.load();
+    titleEl.textContent = `🎬 Now Playing: ${videoTitle}`;
+    
+    const itemId = generateItemId(videoTitle);
+    interactionZone.innerHTML = buildInteractionUI(itemId);
+
+    modal.classList.add('open');
+    
+    listenToItemLikes(itemId);
+    listenToComments(itemId);
+  }
+
+  function attachMVCardListeners() {
+    document.querySelectorAll('.mv-card').forEach(card => {
+      card.removeEventListener('click', mvCardHandler);
+      card.addEventListener('click', mvCardHandler);
+    });
+  }
+  
+  function mvCardHandler(e) {
+    const videoFile = this.getAttribute('data-video-file');
+    const videoTitle = this.getAttribute('data-video-title');
+    openVideoModal(videoFile, videoTitle);
+    this.classList.add('animate-click');
+    setTimeout(() => this.classList.remove('animate-click'), 200);
+  }
+
+  function getPartiesEvents() {
+    return `<div class="discord-category"><div class="category-title">🎉 PARTIES & EVENTS</div>
+      <div class="event-bg-card" style="background-image: linear-gradient(0deg, rgba(0,0,0,0.6), rgba(0,0,0,0.4)), url('https://picsum.photos/id/30/800/500'); background-size: cover;">
+        <div class="event-overlay">
+          <div class="event-title">🎉 Mental Health Break Part 2</div>
+          <div class="event-date">📅 TBA</div>
+          <button class="event-desc-btn" data-idx="0">▼ Show Details</button>
+          <div id="eventDetail-0" class="event-detail">LIVE THROUGH GOOGLE MEET!</div>
+        </div>
+      </div>
+      <div class="event-bg-card" style="background-image: linear-gradient(0deg, rgba(0,0,0,0.6), rgba(0,0,0,0.4)), url('https://picsum.photos/id/30/800/500'); background-size: cover;">
+        <div class="event-overlay">
+          <div class="event-title">🎉 PRIDE MONTH CELEBRATION</div>
+          <div class="event-date">📅 TBA</div>
+          <button class="event-desc-btn" data-idx="1">▼ Show Details</button>
+          <div id="eventDetail-1" class="event-detail">LIVE THROUGH GOOGLE MEET!</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function getSocialPlugs() {
+    const banners = [
+      { name: "Facebook", icon: "📘", bg: "https://picsum.photos/id/1/400/200", category: "Facebook" },
+      { name: "Instagram", icon: "📸", bg: "https://picsum.photos/id/2/400/200", category: "Instagram" },
+      { name: "TikTok", icon: "🎵", bg: "https://picsum.photos/id/3/400/200", category: "TikTok" },
+      { name: "X (Twitter)", icon: "🐦", bg: "https://picsum.photos/id/4/400/200", category: "X" },
+      { name: "Bluesky", icon: "🦋", bg: "https://picsum.photos/id/5/400/200", category: "Bluesky" },
+      { name: "YouTube", icon: "▶️", bg: "https://picsum.photos/id/6/400/200", category: "Youtube" },
+      { name: "ML IDs", icon: "🎮", bg: "https://picsum.photos/id/10/400/200", category: "ML IDs" },
+      { name: "Wildrift IDs", icon: "⚔️", bg: "https://picsum.photos/id/11/400/200", category: "Wildrift" },
+      { name: "HOK IDs", icon: "🏆", bg: "https://picsum.photos/id/12/400/200", category: "HOK" },
+      { name: "Roblox", icon: "🤖", bg: "https://picsum.photos/id/13/400/200", category: "Roblox" },
+      { name: "Spotify", icon: "🎧", bg: "https://picsum.photos/id/14/400/200", category: "Spotify" },
+      { name: "NGL", icon: "💬", bg: "https://picsum.photos/id/15/400/200", category: "NGL" },
+      { name: "Patreon", icon: "🔗", bg: "https://picsum.photos/id/16/400/200", category: "Patreon" },
+      { name: "Telegram", icon: "📱", bg: "https://picsum.photos/id/17/400/200", category: "Telegram" },
+      { name: "WhatsApp", icon: "📲", bg: "https://picsum.photos/id/18/400/200", category: "WhatsApp" },
+      { name: "Wattpad", icon: "📖", bg: "https://picsum.photos/id/19/400/200", category: "Wattpad" }
+    ];
+    let html = `<div class="discord-category"><div class="category-title">🔌 SOCIAL & GAMING PLUGS</div><div class="banner-grid" id="socialBannerGrid">`;
+    banners.forEach(b => {
+      html += `<div class="banner-card" data-category="${b.category}" style="background-image: linear-gradient(0deg, rgba(0,0,0,0.6), rgba(0,0,0,0.5)), url('${b.bg}');">
+        <div class="banner-inner"><div class="banner-icon">${b.icon}</div><div class="banner-title">${b.name}</div><div class="banner-sub">Click to view →</div></div>
+      </div>`;
+    });
+    html += `</div></div>`;
+    return html;
+  }
+
+  function showPlatformModal(category) {
+    const modalDiv = document.createElement('div');
+    modalDiv.className = 'modal-generic open';
+    let contentHtml = `<div class="modal-card"><h3 style="color:#ffcb8e;">🔗 ${category}</h3><div style="max-height:350px; overflow-y:auto;">
+      <div class="account-row"><strong>View Platform Details for ${category}</strong></div>
+    </div><button class="close-modal-btn" id="closeDynamicModal">CLOSE</button></div>`;
+    modalDiv.innerHTML = contentHtml;
+    document.body.appendChild(modalDiv);
+    modalDiv.querySelector('#closeDynamicModal').onclick = () => modalDiv.remove();
+  }
+
+  function attachBannerListeners() {
+    document.querySelectorAll('.banner-card').forEach(card => {
+      card.addEventListener('click', function() { showPlatformModal(this.getAttribute('data-category')); });
+    });
+  }
+
+  const contentMap = {
+    "🏠 Home/News": getMergedHomeAnnounceDaily,
+    "✨ Features & Snapics": getMergedFeaturesSnapics,
+    "💬 Quotes & Memes": getMergedQuotesMemes,
+    "👑 Founder Posts": getFounderPosts,
+    "🎨 Color-Coded MVs and Play": getColorCodedMVs,
+    "🎉 Parties/Events": getPartiesEvents,
+    "🔌 Social/Gaming Plugs": getSocialPlugs
+  };
+  const sidebarKeys = Object.keys(contentMap);
+  let activeSection = "🏠 Home/News";
+
+  function renderCurrentSection() {
+    document.getElementById("dynamicContentArea").innerHTML = contentMap[activeSection]();
+    
+    setTimeout(attachRealtimeInteractions, 100);
+    if (activeSection === "🎉 Parties/Events") {
+      setTimeout(() => {
+        document.querySelectorAll('.event-desc-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            const idx = btn.getAttribute('data-idx');
+            const detailDiv = document.getElementById('eventDetail-'+idx);
+            if(detailDiv) { detailDiv.classList.toggle('show'); btn.innerText = detailDiv.classList.contains('show') ? '▲ Hide Details' : '▼ Show Details'; }
+          });
+        });
+      }, 50);
+    }
+    if (activeSection === "🔌 Social/Gaming Plugs") attachBannerListeners();
+    if (activeSection === "🎨 Color-Coded MVs and Play") attachMVCardListeners();
+  }
+
+  function buildSidebar() {
+    const menuList = document.getElementById("menuListSidebar");
+    menuList.innerHTML = "";
+    sidebarKeys.forEach(key => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.textContent = key;
+      btn.onclick = () => { activeSection = key; renderCurrentSection(); closeSidebar(); };
+      li.appendChild(btn);
+      menuList.appendChild(li);
+    });
+  }
+
+  function openSidebar() { document.getElementById("sidebarMenuOverlay").classList.add("open"); }
+  function closeSidebar() { document.getElementById("sidebarMenuOverlay").classList.remove("open"); }
+
+  const videoModal = document.getElementById('videoModal');
+  const closeVideoBtn = document.getElementById('closeVideoModalBtn');
+  const modalVideoPlayer = document.getElementById('modalVideoPlayer');
+  closeVideoBtn.onclick = () => { modalVideoPlayer.pause(); videoModal.classList.remove('open'); };
+  
+  function showSurveyModal() {
+    const modalDiv = document.createElement('div');
+    modalDiv.className = 'modal-generic open';
+    modalDiv.innerHTML = `<div class="modal-card"><h3 style="color:#ffcb8e;">📋 SURVEY CENTER</h3><div style="margin: 1rem 0;">
+      <div class="survey-option" data-survey="general"><a href="https://docs.google.com/forms/u/0/">💬 Community General Survey</a></div>
+    </div><button class="close-modal-btn" id="closeSurveyModal">CLOSE</button></div>`;
+    document.body.appendChild(modalDiv);
+    modalDiv.querySelector('#closeSurveyModal').onclick = () => modalDiv.remove();
+  }
+
+  document.getElementById("singleSurveyBtn").onclick = showSurveyModal;
+  document.getElementById("menuDrawerBtn").onclick = openSidebar;
+  document.getElementById("closeSidebarBtn").onclick = closeSidebar;
+  const topAvatar = document.getElementById("topAvatarBtn"), profileModal = document.getElementById("profileModal"), closeProfile = document.getElementById("closeProfileModalBtn");
+  topAvatar.onclick = () => profileModal.classList.add("open");
+  closeProfile.onclick = () => profileModal.classList.remove("open");
+  const splash = document.getElementById("splashScreen");
+  setTimeout(() => { splash.classList.add("splash-hidden"); setTimeout(() => { if (splash) splash.style.display = "none"; }, 800); }, 2500);
+  buildSidebar();
+  renderCurrentSection();
+</script>
+</body>
+</html>
